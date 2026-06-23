@@ -1,0 +1,107 @@
+import paho.mqtt.client as mqtt
+import pandas as pd
+from datetime import datetime
+import os
+
+BROKER = "broker.hivemq.com"
+PORT = 1883
+TOPIC = "battery/dataset"
+
+CSV_FILE = "battery_dataset.csv"
+
+# Create CSV if it does not exist
+if not os.path.exists(CSV_FILE):
+
+    df = pd.DataFrame(columns=[
+        "Timestamp",
+        "Voltage",
+        "Current",
+        "Temperature",
+        "SOC",
+        "CycleCount",
+        "SOH",
+        "RUL"
+    ])
+
+    df.to_csv(CSV_FILE, index=False)
+
+    print("New Dataset Created")
+
+# MQTT Connected
+def on_connect(client, userdata, flags, rc):
+
+    if rc == 0:
+
+        print("Connected Successfully")
+
+        client.subscribe(TOPIC)
+
+        print("Subscribed to:", TOPIC)
+
+    else:
+
+        print("Connection Failed")
+
+# MQTT Message Received
+def on_message(client, userdata, msg):
+
+    try:
+
+        payload = msg.payload.decode()
+
+        print("\nReceived:", payload)
+
+        values = payload.split(",")
+
+        if len(values) != 7:
+
+            print("Invalid Data Format")
+            return
+
+        voltage = float(values[0])
+        current = float(values[1])
+        temperature = float(values[2])
+        soc = float(values[3])
+        cycle = float(values[4])
+        soh = float(values[5])
+        rul = float(values[6])
+
+        row = pd.DataFrame([{
+            "Timestamp": datetime.now(),
+            "Voltage": voltage,
+            "Current": current,
+            "Temperature": temperature,
+            "SOC": soc,
+            "CycleCount": cycle,
+            "SOH": soh,
+            "RUL": rul
+        }])
+
+        row.to_csv(
+            CSV_FILE,
+            mode='a',
+            header=False,
+            index=False
+        )
+
+        print("Saved to CSV")
+
+    except Exception as e:
+
+        print("Error:", e)
+
+# MQTT Client
+client = mqtt.Client()
+
+client.on_connect = on_connect
+client.on_message = on_message
+
+client.connect(
+    BROKER,
+    PORT,
+    60
+)
+
+print("Waiting for Battery Data...")
+
+client.loop_forever()
